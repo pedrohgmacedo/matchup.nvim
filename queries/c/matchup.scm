@@ -18,12 +18,13 @@
   "#else" @mid.def.2)
 
 (switch_statement
-  "switch" @open.switch
-  body: (compound_statement
-    (case_statement
-      "case" @mid.switch.1)?
-    (case_statement
-      "default" @mid.switch.2)?)) @scope.switch
+  "switch" @open.switch) @scope.switch
+
+(case_statement
+  "case" @mid.switch.1)
+
+(case_statement
+  "default" @mid.switch.2)
 
 ; 'else' and 'else if'
 (else_clause

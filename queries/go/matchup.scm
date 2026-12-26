@@ -29,11 +29,13 @@
 
 ; switch
 (expression_switch_statement
-  "switch" @open.switch
-  (expression_case
-    "case" @mid.switch.1)
-  (default_case
-    "default" @mid.switch.2)?) @scope.switch
+  "switch" @open.switch) @scope.switch
+
+(expression_case
+  "case" @mid.switch.1)
+
+(default_case
+  "default" @mid.switch.2)
 
 (_
   "\"" @open.quote_double

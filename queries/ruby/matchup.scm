@@ -30,9 +30,11 @@
 
 (if
   "if" @open.if
-  (else
-    "else" @mid.if.2)?
   "end" @close.if) @scope.if
+
+(if
+  (else
+    "else" @mid.if.2))
 
 (elsif
   (else
@@ -43,9 +45,11 @@
 
 (unless
   "unless" @open.unless
-  (else
-    "else" @mid.unless.2)?
   "end" @close.unless) @scope.unless
+
+(unless
+  (else
+    "else" @mid.unless.2))
 
 (while
   "while" @open.loop
@@ -58,34 +62,46 @@
     "end" @close.loop)) @scope.loop
 
 (next
-  "next" @mid.loop.1)?
+  "next" @mid.loop.1)
 
 (break
-  "break" @mid.loop.2)?
+  "break" @mid.loop.2)
 
 (case
   "case" @open.case
-  (when
-    "when" @mid.case.1)?
-  (else
-    "else" @mid.case.2)?
   "end" @close.case) @scope.case
+
+(case
+  (when
+    "when" @mid.case.1))
+
+(case
+  (else
+    "else" @mid.case.2))
 
 (case_match
   "case" @open.case_match
-  clauses: (in_clause
-    "in" @mid.case_match.1)?
-  else: (else
-    "else" @mid.case_match.2)?
   "end" @close.case_match) @scope.case_match
+
+(case_match
+  clauses: (in_clause
+    "in" @mid.case_match.1))
+
+(case_match
+  else: (else
+    "else" @mid.case_match.2))
 
 (begin
   "begin" @open.begin
-  (rescue
-    "rescue" @mid.begin.1)?
-  (ensure
-    "ensure" @mid.begin.2)?
   "end" @close.begin) @scope.begin
+
+(begin
+  (rescue
+    "rescue" @mid.begin.1))
+
+(begin
+  (ensure
+    "ensure" @mid.begin.2))
 
 (module
   "module" @open.module

@@ -161,7 +161,7 @@ local function collect_scope_tokens(bufnr, lang, query, scope_node, key, max_lin
   local skip_ids = {}
   local cands = {}
 
-  for _, match, metadata in query:iter_matches(scope_node, bufnr, scope_sr, scope_er + 1) do
+  for _, match, metadata in query:iter_matches(scope_node, bufnr, scope_sr, scope_er + 1, { match_limit = 256 }) do
     for id, nodes in pairs(match) do
       local kind, ckey = parse_capture(query.captures[id])
       if kind == 'skip' then
@@ -463,7 +463,7 @@ function M.find_at(bufnr, row, col, opts)
       local on_cursor = {}
       local forward_on_line = {}
 
-      for _, match, metadata in query:iter_matches(root, bufnr, row, row + 1) do
+      for _, match, metadata in query:iter_matches(root, bufnr, row, row + 1, { match_limit = 256 }) do
         for id, nodes in pairs(match) do
           local kind, key = parse_capture(query.captures[id])
           if kind == 'skip' then
@@ -665,7 +665,7 @@ function M.find_enclosing(bufnr, row, col, count, opts)
       local candidates = {}
       local seen_sid = {}
 
-      for _, match in query:iter_matches(root, bufnr, row, row + 1) do
+      for _, match in query:iter_matches(root, bufnr, row, row + 1, { match_limit = 256 }) do
         for id, nodes in pairs(match) do
           local kind, key = parse_capture(query.captures[id])
           if kind == 'scope' and key and (allow_quotes or not key:find('quote', 1, true)) then

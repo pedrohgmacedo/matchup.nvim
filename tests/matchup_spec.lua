@@ -295,6 +295,26 @@ test('Performance on real normal.c (6,963 lines): CursorMoved + lookup latency',
   assert_ok(lookup_ms / 100 < 1.5, 'find_at average must be < 1.5 ms on 7k-line C file')
 end)
 
+test('Large C switch (120 cases) has no combinatorial query explosion', function()
+  local lines = { 'void f(int x) {', '  switch (x) {' }
+  for i = 1, 120 do
+    lines[#lines + 1] = string.format('    case %d:', i)
+    if i % 5 == 0 then
+      lines[#lines + 1] = '      break;'
+    end
+  end
+  lines[#lines + 1] = '    default:'
+  lines[#lines + 1] = '      return;'
+  lines[#lines + 1] = '  }'
+  lines[#lines + 1] = '}'
+  local bufnr = set_buf('c', lines)
+  local t0 = uv.hrtime()
+  local res = engine.find_at(bufnr, 2, 4, { scan_line = false, max_lines = 500 })
+  local dt_ms = (uv.hrtime() - t0) / 1e6
+  assert_ok(res ~= nil and res.key == 'switch', 'matches case inside large switch')
+  assert_ok(dt_ms < 25, string.format('large switch lookup must be < 25ms (got %.2fms)', dt_ms))
+end)
+
 io.write(string.format('\nResults: %d passed, %d failed\n', passed, failed))
 if failed > 0 then
   vim.cmd('cquit 1')

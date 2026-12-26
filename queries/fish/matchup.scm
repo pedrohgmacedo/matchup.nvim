@@ -1,26 +1,31 @@
 (if_statement
   "if" @open.if
+  "end" @close.if) @scope.if
+
+(if_statement
   (else_if_clause
     ("else"
-      "if") @mid.if.1)?
+      "if") @mid.if.1))
+
+(if_statement
   (else_clause
-    "else" @mid.if.2)?
-  "end" @close.if) @scope.if
+    "else" @mid.if.2))
 
 (switch_statement
   "switch" @open.switch
-  (case_clause
-    "case" @mid.switch.1)?
   "end" @close.switch) @scope.switch
+
+(case_clause
+  "case" @mid.switch.1)
 
 (for_statement
   "for" @open.loop
   "in" @mid.loop.1
   "end" @close.loop) @scope.loop
 
-((break) @mid.loop.2)?
+(break) @mid.loop.2
 
-((continue) @mid.loop.3)?
+(continue) @mid.loop.3
 
 (while_statement
   "while" @open.loop

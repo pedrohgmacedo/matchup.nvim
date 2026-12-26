@@ -5,16 +5,17 @@
 
 ; if
 (if_statement
-  "if" @open.if
-  alternative: (else_if_clause "elseif" @mid.if.1)?
-  alternative: (else_clause "else" @mid.if.2)?) @scope.if
+  "if" @open.if) @scope.if
 
-; alternative if
 (if_statement
   "if" @open.if
-  alternative: (else_if_clause "elseif" @mid.if.1)?
-  alternative: (else_clause "else" @mid.if.2)?
   "endif" @close.if) @scope.if
+
+(if_statement
+  alternative: (else_if_clause "elseif" @mid.if.1))
+
+(if_statement
+  alternative: (else_clause "else" @mid.if.2))
 
 ; alternative while loops
 (while_statement
@@ -33,18 +34,15 @@
 
 ; switch
 (switch_statement
-  "switch" @open.switch
-  body: (switch_block
-    (case_statement "case" @mid.switch.1)*
-    (default_statement "default" @mid.switch.2)?)) @scope.switch
+  "switch" @open.switch) @scope.switch
 
-; alternative switch
 (switch_statement
   "switch" @open.switch
   body: (switch_block
-    (case_statement "case" @mid.switch.1)*
-    (default_statement "default" @mid.switch.2)?
     "endswitch" @close.switch)) @scope.switch
+
+(case_statement "case" @mid.switch.1)
+(default_statement "default" @mid.switch.2)
 
 ; match
 (match_expression
@@ -57,9 +55,13 @@
 
 ; try
 (try_statement
-  "try" @open.try
-  (catch_clause "catch" @mid.try.1)*
-  (finally_clause "finally" @mid.try.2)?) @scope.try
+  "try" @open.try) @scope.try
+
+(try_statement
+  (catch_clause "catch" @mid.try.1))
+
+(try_statement
+  (finally_clause "finally" @mid.try.2))
 
 (method_declaration
   "function" @open.function) @scope.function
