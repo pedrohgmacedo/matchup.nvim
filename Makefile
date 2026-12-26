@@ -7,4 +7,4 @@ test:
 	$(NVIM) --headless --clean -u NONE --cmd "set rtp+=." -l tests/matchup_spec.lua
 
 sync-queries:
-	./scripts/sync-queries.sh "$(UPSTREAM_REPO)"
+	uv run scripts/sync_queries.py "$(UPSTREAM_REPO)"

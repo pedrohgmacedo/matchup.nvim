@@ -1,0 +1,324 @@
+diff --git a/queries/c/matchup.scm b/queries/c/matchup.scm
+index 5afeabb..be3ff07 100644
+--- a/queries/c/matchup.scm
++++ b/queries/c/matchup.scm
+@@ -18,12 +18,13 @@
+   "#else" @mid.def.2)
+ 
+ (switch_statement
+-  "switch" @open.switch
+-  body: (compound_statement
+-    (case_statement
+-      "case" @mid.switch.1)?
+-    (case_statement
+-      "default" @mid.switch.2)?)) @scope.switch
++  "switch" @open.switch) @scope.switch
++
++(case_statement
++  "case" @mid.switch.1)
++
++(case_statement
++  "default" @mid.switch.2)
+ 
+ ; 'else' and 'else if'
+ (else_clause
+diff --git a/queries/fish/matchup.scm b/queries/fish/matchup.scm
+index 95a4727..beabb5a 100644
+--- a/queries/fish/matchup.scm
++++ b/queries/fish/matchup.scm
+@@ -1,26 +1,31 @@
+ (if_statement
+   "if" @open.if
++  "end" @close.if) @scope.if
++
++(if_statement
+   (else_if_clause
+     ("else"
+-      "if") @mid.if.1)?
++      "if") @mid.if.1))
++
++(if_statement
+   (else_clause
+-    "else" @mid.if.2)?
+-  "end" @close.if) @scope.if
++    "else" @mid.if.2))
+ 
+ (switch_statement
+   "switch" @open.switch
+-  (case_clause
+-    "case" @mid.switch.1)?
+   "end" @close.switch) @scope.switch
+ 
++(case_clause
++  "case" @mid.switch.1)
++
+ (for_statement
+   "for" @open.loop
+   "in" @mid.loop.1
+   "end" @close.loop) @scope.loop
+ 
+-((break) @mid.loop.2)?
++(break) @mid.loop.2
+ 
+-((continue) @mid.loop.3)?
++(continue) @mid.loop.3
+ 
+ (while_statement
+   "while" @open.loop
+diff --git a/queries/go/matchup.scm b/queries/go/matchup.scm
+index 5c80030..4cf623b 100644
+--- a/queries/go/matchup.scm
++++ b/queries/go/matchup.scm
+@@ -29,11 +29,13 @@
+ 
+ ; switch
+ (expression_switch_statement
+-  "switch" @open.switch
+-  (expression_case
+-    "case" @mid.switch.1)
+-  (default_case
+-    "default" @mid.switch.2)?) @scope.switch
++  "switch" @open.switch) @scope.switch
++
++(expression_case
++  "case" @mid.switch.1)
++
++(default_case
++  "default" @mid.switch.2)
+ 
+ (_
+   "\"" @open.quote_double
+diff --git a/queries/php/matchup.scm b/queries/php/matchup.scm
+index f35b029..b5ee715 100644
+--- a/queries/php/matchup.scm
++++ b/queries/php/matchup.scm
+@@ -5,17 +5,18 @@
+ 
+ ; if
+ (if_statement
+-  "if" @open.if
+-  alternative: (else_if_clause "elseif" @mid.if.1)?
+-  alternative: (else_clause "else" @mid.if.2)?) @scope.if
++  "if" @open.if) @scope.if
+ 
+-; alternative if
+ (if_statement
+   "if" @open.if
+-  alternative: (else_if_clause "elseif" @mid.if.1)?
+-  alternative: (else_clause "else" @mid.if.2)?
+   "endif" @close.if) @scope.if
+ 
++(if_statement
++  alternative: (else_if_clause "elseif" @mid.if.1))
++
++(if_statement
++  alternative: (else_clause "else" @mid.if.2))
++
+ ; alternative while loops
+ (while_statement
+   "while" @open.while
+@@ -33,19 +34,16 @@
+ 
+ ; switch
+ (switch_statement
+-  "switch" @open.switch
+-  body: (switch_block
+-    (case_statement "case" @mid.switch.1)*
+-    (default_statement "default" @mid.switch.2)?)) @scope.switch
++  "switch" @open.switch) @scope.switch
+ 
+-; alternative switch
+ (switch_statement
+   "switch" @open.switch
+   body: (switch_block
+-    (case_statement "case" @mid.switch.1)*
+-    (default_statement "default" @mid.switch.2)?
+     "endswitch" @close.switch)) @scope.switch
+ 
++(case_statement "case" @mid.switch.1)
++(default_statement "default" @mid.switch.2)
++
+ ; match
+ (match_expression
+   "match" @open.match
+@@ -57,9 +55,13 @@
+ 
+ ; try
+ (try_statement
+-  "try" @open.try
+-  (catch_clause "catch" @mid.try.1)*
+-  (finally_clause "finally" @mid.try.2)?) @scope.try
++  "try" @open.try) @scope.try
++
++(try_statement
++  (catch_clause "catch" @mid.try.1))
++
++(try_statement
++  (finally_clause "finally" @mid.try.2))
+ 
+ (method_declaration
+   "function" @open.function) @scope.function
+diff --git a/queries/python/matchup.scm b/queries/python/matchup.scm
+index 8acd92a..59ba880 100644
+--- a/queries/python/matchup.scm
++++ b/queries/python/matchup.scm
+@@ -1,9 +1,13 @@
+ (if_statement
+-  "if" @open.if
++  "if" @open.if) @scope.if
++
++(if_statement
+   alternative: (elif_clause
+-    "elif" @mid.if.1)?
++    "elif" @mid.if.1))
++
++(if_statement
+   alternative: (else_clause
+-    "else" @mid.if.2)?) @scope.if
++    "else" @mid.if.2))
+ 
+ (function_definition
+   "def" @open.function) @scope.function
+@@ -15,14 +19,18 @@
+   "yield" @mid.function.2)
+ 
+ (for_statement
+-  "for" @open.loop
++  "for" @open.loop) @scope.loop
++
++(for_statement
+   alternative: (else_clause
+-    "else" @mid.loop.1)?) @scope.loop
++    "else" @mid.loop.1))
++
++(while_statement
++  "while" @open.loop) @scope.loop
+ 
+ (while_statement
+-  "while" @open.loop
+   alternative: (else_clause
+-    "else" @mid.loop.1)?) @scope.loop
++    "else" @mid.loop.1))
+ 
+ (break_statement
+   "break" @mid.loop.2)
+@@ -31,13 +39,19 @@
+   "continue" @mid.loop.3)
+ 
+ (try_statement
+-  "try" @open.try
++  "try" @open.try) @scope.try
++
++(try_statement
+   (finally_clause
+-    "finally" @mid.try.1)?
++    "finally" @mid.try.1))
++
++(try_statement
+   (except_clause
+-    "except" @mid.try.2)?
++    "except" @mid.try.2))
++
++(try_statement
+   (else_clause
+-    "else" @mid.try.3)?) @scope.try
++    "else" @mid.try.3))
+ 
+ (string
+   (string_start) @open.quote_all
+diff --git a/queries/ruby/matchup.scm b/queries/ruby/matchup.scm
+index 935e5f0..9f72cef 100644
+--- a/queries/ruby/matchup.scm
++++ b/queries/ruby/matchup.scm
+@@ -30,10 +30,12 @@
+ 
+ (if
+   "if" @open.if
+-  (else
+-    "else" @mid.if.2)?
+   "end" @close.if) @scope.if
+ 
++(if
++  (else
++    "else" @mid.if.2))
++
+ (elsif
+   (else
+     "else" @mid.if.2))
+@@ -43,10 +45,12 @@
+ 
+ (unless
+   "unless" @open.unless
+-  (else
+-    "else" @mid.unless.2)?
+   "end" @close.unless) @scope.unless
+ 
++(unless
++  (else
++    "else" @mid.unless.2))
++
+ (while
+   "while" @open.loop
+   body: (do
+@@ -58,35 +62,47 @@
+     "end" @close.loop)) @scope.loop
+ 
+ (next
+-  "next" @mid.loop.1)?
++  "next" @mid.loop.1)
+ 
+ (break
+-  "break" @mid.loop.2)?
++  "break" @mid.loop.2)
+ 
+ (case
+   "case" @open.case
+-  (when
+-    "when" @mid.case.1)?
+-  (else
+-    "else" @mid.case.2)?
+   "end" @close.case) @scope.case
+ 
++(case
++  (when
++    "when" @mid.case.1))
++
++(case
++  (else
++    "else" @mid.case.2))
++
+ (case_match
+   "case" @open.case_match
+-  clauses: (in_clause
+-    "in" @mid.case_match.1)?
+-  else: (else
+-    "else" @mid.case_match.2)?
+   "end" @close.case_match) @scope.case_match
+ 
++(case_match
++  clauses: (in_clause
++    "in" @mid.case_match.1))
++
++(case_match
++  else: (else
++    "else" @mid.case_match.2))
++
+ (begin
+   "begin" @open.begin
+-  (rescue
+-    "rescue" @mid.begin.1)?
+-  (ensure
+-    "ensure" @mid.begin.2)?
+   "end" @close.begin) @scope.begin
+ 
++(begin
++  (rescue
++    "rescue" @mid.begin.1))
++
++(begin
++  (ensure
++    "ensure" @mid.begin.2))
++
+ (module
+   "module" @open.module
+   "end" @close.module) @scope.module

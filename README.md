@@ -36,9 +36,12 @@ require('matchup').setup({
 ```sh
 make sync-queries
 ```
-Pulls only `after/queries/*/matchup.scm` from `andymass/vim-matchup` (sparse shallow clone) and records the synced commit SHA in `after/queries/.upstream-rev`.
+Runs `scripts/sync_queries.py`: pulls `after/queries/*/matchup.scm` from `andymass/vim-matchup` (sparse shallow clone), records the synced commit SHA in `queries/.upstream-rev`, reapplies `scripts/query-fixes.patch`, and runs `make test`.
 
 ## Tests
 ```sh
 make test
 ```
+
+## License
+MIT License — see [LICENSE](LICENSE). Treesitter queries under `queries/*/matchup.scm` are synced from [andymass/vim-matchup](https://github.com/andymass/vim-matchup) (MIT).
