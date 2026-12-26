@@ -51,6 +51,12 @@ end
 local function select_range(sr, sc, er, ec, is_op)
   if is_op then
     vim.cmd('normal! v')
+  else
+    local m = api.nvim_get_mode().mode
+    if m == 'V' or m == '\22' then
+      -- Switch Visual-Line / Visual-Block to charwise visual so exact column ranges work.
+      vim.cmd('normal! v')
+    end
   end
   api.nvim_win_set_cursor(0, { sr + 1, sc })
   vim.cmd('normal! o')

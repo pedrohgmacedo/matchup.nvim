@@ -92,6 +92,22 @@ local function pos_in_range(sr, sc, er, ec, row, col)
   return true
 end
 
+-- Negative cache for languages whose matchup.scm fails to parse against the installed TS grammar.
+local broken_queries = {} ---@type table<string, boolean>
+
+---@param str string
+---@param idx1 integer 1-indexed byte index
+---@return boolean
+local function is_escaped(str, idx1)
+  local slashes = 0
+  local p = idx1 - 1
+  while p >= 1 and str:byte(p) == 92 do -- '\\'
+    slashes = slashes + 1
+    p = p - 1
+  end
+  return (slashes % 2) == 1
+end
+
 ---@param bufnr integer
 ---@param row integer
 ---@param col integer
@@ -108,9 +124,11 @@ local function get_ts_query(bufnr, row, col)
   local nested = lang_tree:language_for_range({ row, col, row, col })
   while nested do
     local lang = nested:lang()
-    if lang ~= 'comment' then
-      local query = ts.query.get(lang, 'matchup')
-      if query then
+    if lang ~= 'comment' and not broken_queries[lang] then
+      local qok, query = pcall(ts.query.get, lang, 'matchup')
+      if not qok then
+        broken_queries[lang] = true
+      elseif query then
         return nested, query, lang
       end
     end
@@ -139,7 +157,7 @@ end
 ---@param max_lines integer
 ---@return matchup.Token[]?
 local function collect_scope_tokens(bufnr, lang, query, scope_node, key, max_lines)
-  local scope_sr, scope_sc, scope_er, scope_ec = scope_node:range()
+  local scope_sr, _, scope_er, _ = scope_node:range()
   if max_lines > 0 and (scope_er - scope_sr) > max_lines then
     return nil
   end
@@ -351,17 +369,6 @@ local function match_bracket_at(bufnr, row, col, max_lines)
   local depth = 1
   local ch_b = ch:byte(1)
   local want_b = want:byte(1)
-  local esc_b = 92 -- '\\'
-
-  local function is_escaped(str, idx1)
-    local slashes = 0
-    local p = idx1 - 1
-    while p >= 1 and str:byte(p) == esc_b do
-      slashes = slashes + 1
-      p = p - 1
-    end
-    return (slashes % 2) == 1
-  end
 
   if is_open then
     local last_row = math.min(total_lines - 1, row + limit)
@@ -740,19 +747,21 @@ function M.find_enclosing(bufnr, row, col, count, opts)
     local start_c = (li == #lines) and (strict and col or (col + 1)) or #s
     for ci = math.min(start_c, #s), 1, -1 do
       local ch = s:sub(ci, ci)
-      if close_to_open[ch] then
-        stack[#stack + 1] = close_to_open[ch]
-      elseif open_to_close[ch] then
-        if #stack > 0 and stack[#stack] == ch then
-          stack[#stack] = nil
-        elseif #stack == 0 then
-          local res = match_bracket_at(bufnr, r, ci - 1, max_lines)
-          if res then
-            local close_t = res.tokens[#res.tokens]
-            if pos_in_range(r, ci - 1, close_t.er, close_t.ec, row, col) then
-              found = found + 1
-              if found == count then
-                return res
+      if (close_to_open[ch] or open_to_close[ch]) and not is_escaped(s, ci) then
+        if close_to_open[ch] then
+          stack[#stack + 1] = close_to_open[ch]
+        elseif open_to_close[ch] then
+          if #stack > 0 and stack[#stack] == ch then
+            stack[#stack] = nil
+          elseif #stack == 0 then
+            local res = match_bracket_at(bufnr, r, ci - 1, max_lines)
+            if res then
+              local close_t = res.tokens[#res.tokens]
+              if pos_in_range(r, ci - 1, close_t.er, close_t.ec, row, col) then
+                found = found + 1
+                if found == count then
+                  return res
+                end
               end
             end
           end
@@ -767,6 +776,7 @@ end
 function M.clear_cache()
   last_cache.bufnr = -1
   last_cache.tokens = nil
+  broken_queries = {}
 end
 
 return M

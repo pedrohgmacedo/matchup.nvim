@@ -250,14 +250,94 @@ test('Debounced extmark MatchParen highlighting', function()
   assert_eq(#marks, 0, 'clears extmarks when not on delimiter')
 end)
 
-test('Performance on real normal.c (6,963 lines): CursorMoved + lookup latency', function()
-  local normal_c = '/workspaces/fast-neovim/neovim/src/nvim/normal.c'
-  if vim.fn.filereadable(normal_c) == 0 then
-    return
+test('Visual-Line (V) and Visual-Block (<C-v>) i%/a% switch to charwise selection', function()
+  local bufnr = set_buf('', { 'prefix (hello world) suffix' })
+  api.nvim_win_set_cursor(0, { 1, 10 })
+  feed('Vi%d')
+  assert_eq(api.nvim_buf_get_lines(bufnr, 0, -1, false), { 'prefix () suffix' }, 'Vi%d deletes only inner parens')
+
+  bufnr = set_buf('', { 'prefix (hello world) suffix' })
+  api.nvim_win_set_cursor(0, { 1, 10 })
+  feed('<C-v>a%d')
+  assert_eq(api.nvim_buf_get_lines(bufnr, 0, -1, false), { 'prefix  suffix' }, '<C-v>a%d deletes only around parens')
+
+  -- Escaped bracket inside enclosing scope fallback
+  bufnr = set_buf('', { 'call(a \\) b)' })
+  api.nvim_win_set_cursor(0, { 1, 10 })
+  feed('di%')
+  assert_eq(api.nvim_buf_get_lines(bufnr, 0, -1, false), { 'call()' }, 'di% ignores escaped \\) in fallback scan')
+end)
+
+test('Broken matchup.scm query falls back cleanly to bracket matching without crashing', function()
+  local bufnr = set_buf('lua', { 'local x = (1 + 2)' })
+  local orig_get = vim.treesitter.query.get
+  local calls = 0
+  vim.treesitter.query.get = function(lang, name)
+    if name == 'matchup' then
+      calls = calls + 1
+      error('Query error at 1:1. Invalid node type "removed_node"')
+    end
+    return orig_get(lang, name)
   end
-  vim.cmd('edit! ' .. normal_c)
-  local bufnr = api.nvim_get_current_buf()
-  pcall(vim.treesitter.start, bufnr)
+
+  local ok_run, err_run = pcall(function()
+    local res1 = engine.find_at(bufnr, 0, 10, { scan_line = false, max_lines = 500 })
+    assert_ok(res1 ~= nil and res1.key == 'bracket', 'falls back to bracket matching on broken query')
+    assert_eq(res1.tokens[2].sc, 16, 'matches closing paren')
+
+    -- Second lookup must hit negative cache and not re-invoke query.get.
+    local res2 = engine.find_at(bufnr, 0, 10, { scan_line = false, max_lines = 500 })
+    assert_ok(res2 ~= nil and res2.key == 'bracket', 'second lookup still works')
+    assert_eq(calls, 1, 'broken query lang cached after first failure')
+  end)
+
+  vim.treesitter.query.get = orig_get
+  if not ok_run then
+    error(err_run, 0)
+  end
+end)
+
+test('Performance on large C file (~7,000 lines): CursorMoved + lookup latency', function()
+  local bench_file = vim.env.MATCHUP_BENCH_FILE
+  local bufnr
+  if bench_file and bench_file ~= '' and vim.fn.filereadable(bench_file) == 1 then
+    vim.cmd('edit! ' .. bench_file)
+    bufnr = api.nvim_get_current_buf()
+    pcall(vim.treesitter.start, bufnr)
+  else
+    -- Generate a ~7,000-line synthetic C file so this benchmark runs on any machine.
+    local lines = { '#include <stddef.h>' }
+    for f = 1, 250 do
+      lines[#lines + 1] = string.format('int func_%d(int x, int y) {', f)
+      lines[#lines + 1] = '  #ifdef FEATURE_A'
+      lines[#lines + 1] = '  if (x > 0) {'
+      lines[#lines + 1] = '    for (int i = 0; i < y; i++) {'
+      lines[#lines + 1] = '      if ((x + i) % 2 == 0) {'
+      lines[#lines + 1] = '        x += arr[i + (y * 2)];'
+      lines[#lines + 1] = '      } else {'
+      lines[#lines + 1] = '        x -= 1;'
+      lines[#lines + 1] = '      }'
+      lines[#lines + 1] = '    }'
+      lines[#lines + 1] = '  } else if (x < 0) {'
+      lines[#lines + 1] = '    switch (y) {'
+      lines[#lines + 1] = '      case 0: return 1;'
+      lines[#lines + 1] = '      case 1: return 2;'
+      lines[#lines + 1] = '      case 2: return 3;'
+      lines[#lines + 1] = '      default: break;'
+      lines[#lines + 1] = '    }'
+      lines[#lines + 1] = '  } else {'
+      lines[#lines + 1] = '    return (x + y);'
+      lines[#lines + 1] = '  }'
+      lines[#lines + 1] = '  #else'
+      lines[#lines + 1] = '  return x;'
+      lines[#lines + 1] = '  #endif'
+      lines[#lines + 1] = '  return x;'
+      lines[#lines + 1] = '}'
+      lines[#lines + 1] = ''
+    end
+    bufnr = set_buf('c', lines)
+  end
+
   -- Warm up initial parse (same as when user has file open).
   local parser = vim.treesitter.get_parser(bufnr)
   if parser then
@@ -272,7 +352,7 @@ test('Performance on real normal.c (6,963 lines): CursorMoved + lookup latency',
   end
   local scroll_ms = (uv.hrtime() - t0) / 1e6
 
-  -- 2. Measure 100 direct engine.find_at() lookups across normal.c lines.
+  -- 2. Measure 100 direct engine.find_at() lookups across lines.
   local t1 = uv.hrtime()
   local hits = 0
   for lnum = 1500, 1599 do
@@ -284,7 +364,7 @@ test('Performance on real normal.c (6,963 lines): CursorMoved + lookup latency',
   local lookup_ms = (uv.hrtime() - t1) / 1e6
 
   io.write(string.format(
-    '        [perf normal.c] 200x CursorMoved: %.2f ms (%.4f ms/step) | 100x find_at: %.2f ms (%.3f ms/lookup, %d hits)\n',
+    '        [perf 7k C] 200x CursorMoved: %.2f ms (%.4f ms/step) | 100x find_at: %.2f ms (%.3f ms/lookup, %d hits)\n',
     scroll_ms,
     scroll_ms / 200,
     lookup_ms,

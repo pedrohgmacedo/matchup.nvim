@@ -1,13 +1,13 @@
 # matchup.nvim
 
-Fast, zero-scroll-overhead Neovim (>= 0.12/0.13) Treesitter delimiter matching and `MatchParen` highlighting.
+Fast, low-overhead Neovim (>= 0.12/0.13) Treesitter delimiter matching and `MatchParen` highlighting.
 
-Replaces `andymass/vim-matchup` (~5,700 LOC of Vimscript + uncached 1,000-line `CursorMoved` queries) with pure Lua (~1,300 LOC across 4 modules), while reusing upstream's 41 `queries/*/matchup.scm` query files.
+Replaces `andymass/vim-matchup` (~5,700 LOC of Vimscript + uncached 1,000-line `CursorMoved` queries) with pure Lua (~1,300 LOC across 4 modules), while reusing upstream's 41 `queries/*/matchup.scm` files (38 languages + 3 shared query bases).
 
 ## Design
-- **0.00 ms scrolling cost:** `CursorMoved` only resets a single `vim.uv` debounce timer (default `50 ms`) and clears stale extmarks at most once. No Treesitter work ever runs during active scrolling.
-- **O(1-line) lookup + scope-local matching:** Queries only `[cursor_row, cursor_row + 1)` to hit-test and locate the enclosing `@scope.<id>`, then queries *only* that scope node (cached by `changedtick`).
-- **Syntax-aware bracket fallback:** Handles `()`, `[]`, `{}` everywhere — via O(siblings) Treesitter AST lookup when parsed, or a bounded pure-Lua scan in plain text/strings/comments.
+- **Zero Treesitter work during scrolling (~5 µs/step):** `CursorMoved` only resets a single `vim.uv` debounce timer (default `50 ms`) and clears stale extmarks at most once. No Treesitter work ever runs during active scrolling.
+- **O(1-line) lookup + scope-local matching:** Queries only `[cursor_row, cursor_row + 1)` to hit-test and locate the enclosing `@scope.<id>`, then queries *only* that scope node (cached by `changedtick`). Incompatible queries fall back cleanly to bracket matching without throwing.
+- **Bracket fallback:** Handles `'matchpairs'` (`()`, `[]`, `{}`) everywhere — via O(siblings) Treesitter AST lookup when open/close are AST siblings, falling back to a bounded pure-Lua byte scan in plain text and unparsed regions.
 - **Extmarks only:** Uses `nvim_buf_set_extmark` (`MatchParen`), never `matchaddpos()`, and disables built-in `matchparen`.
 
 ## Keymaps
@@ -27,10 +27,18 @@ require('matchup').setup({
     max_lines = 500,
   },
   keymaps = true,
-  quotes = false,       -- set true to also match quote pairs
+  quotes = false,       -- set true to also match quote pairs (TS languages with quote queries)
   max_lines = 2000,
 })
 ```
+
+## Intentionally Omitted (vs. `vim-matchup`)
+This is a focused rewrite, not a config-compatible drop-in for `vim-matchup`. The following features are intentionally not included:
+- `g:matchup_*` Vimscript global configuration variables.
+- Off-screen match popup / statusline (`matchup_matchparen_offscreen`).
+- Surround operators (`ds%`, `cs%`) and live tag renaming (`transmute`).
+- Legacy `b:match_words` regex matching for filetypes without a Treesitter parser + `matchup.scm` (only `'matchpairs'` single-character brackets match there).
+- `<Plug>(matchup-...)` mappings, `MatchWord` / `MatchParenCur` highlight groups, and `:MatchupEnable` / `:MatchupDisable` commands.
 
 ## Syncing Upstream Queries
 ```sh
