@@ -96,6 +96,9 @@ function M.percent(forward, mode)
   local target_idx = forward and ((res.idx % n) + 1) or (((res.idx - 2) % n) + 1)
   local from_tok = res.tokens[res.idx]
   local to_tok = res.tokens[target_idx]
+  if not from_tok or not to_tok then
+    return
+  end
 
   if mode == 'n' then
     -- Save jumplist mark before moving.
@@ -109,7 +112,7 @@ function M.percent(forward, mode)
     else
       api.nvim_win_set_cursor(0, { to_tok.sr + 1, to_tok.sc })
     end
-  elseif mode == 'o' then
+  else
     local moving_fwd = pos_lt(from_tok.sr, from_tok.sc, to_tok.sr, to_tok.sc)
     if moving_fwd then
       local er, ec = inclusive_end(bufnr, to_tok.er, to_tok.ec)
@@ -150,7 +153,7 @@ function M.enclosing(to_close, mode)
     else
       api.nvim_win_set_cursor(0, { tok.sr + 1, tok.sc })
     end
-  elseif mode == 'o' then
+  else
     if to_close then
       local er, ec = inclusive_end(bufnr, tok.er, tok.ec)
       select_range(row, col, er, ec, true)
@@ -182,8 +185,8 @@ function M.inside()
   else
     local next_row = math.min(api.nvim_buf_line_count(bufnr) - 1, open_t.er + 1)
     local next_line = api.nvim_buf_get_lines(bufnr, next_row, next_row + 1, false)[1] or ''
-    local indent = next_line:match('^%s*()') - 1
-    api.nvim_win_set_cursor(0, { next_row + 1, indent })
+    local _, indent = next_line:find('^%s*')
+    api.nvim_win_set_cursor(0, { next_row + 1, indent or 0 })
   end
 end
 

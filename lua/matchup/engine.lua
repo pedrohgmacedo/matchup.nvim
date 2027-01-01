@@ -22,6 +22,7 @@ local M = {}
 ---@field ec integer scope end col
 
 -- Tiny single-entry cache for the most recent scope lookup.
+---@type { bufnr: integer, tick: integer, lang: string, key: string, scope_id: string, tokens: matchup.Token[]? }
 local last_cache = {
   bufnr = -1,
   tick = -1,
@@ -52,17 +53,18 @@ end
 
 ---@param nodes TSNode[]
 ---@param bufnr integer
----@param meta table?
+---@param meta vim.treesitter.query.TSMetadata?
 ---@return integer, integer, integer, integer, integer, integer
 local function capture_range(nodes, bufnr, meta)
-  local first = nodes[1]
-  local last = nodes[#nodes]
+  local first = assert(nodes[1])
+  local last = nodes[#nodes] or first
   local sr, sc, sb, er, ec, eb
-  if meta and meta.range then
-    sr, sc, sb, er, ec, eb = ts.get_range(first, bufnr, meta)
+  if meta and (meta.range or meta.offset) then
+    local r = ts.get_range(first, bufnr, meta)
+    sr, sc, sb, er, ec, eb = r[1], r[2], r[3], r[4], r[5], r[6]
     if last ~= first then
-      local _, _, _, ler, lec, leb = ts.get_range(last, bufnr, meta)
-      er, ec, eb = ler, lec, leb
+      local lr = ts.get_range(last, bufnr, meta)
+      er, ec, eb = lr[4], lr[5], lr[6]
     end
   else
     sr, sc, sb = first:start()
@@ -121,6 +123,7 @@ local function get_ts_query(bufnr, row, col)
   -- Only ensure the single cursor row is parsed (fast, avoids full-file reparsing).
   pcall(lang_tree.parse, lang_tree, { row, row + 1 })
 
+  ---@type vim.treesitter.LanguageTree?
   local nested = lang_tree:language_for_range({ row, col, row, col })
   while nested do
     local lang = nested:lang()
@@ -138,9 +141,12 @@ local function get_ts_query(bufnr, row, col)
 end
 
 --- Parse capture name like "open.if", "mid.if.1", "close.block", "scope.def", "skip".
----@param name string
+---@param name string?
 ---@return string?, string?
 local function parse_capture(name)
+  if not name then
+    return nil, nil
+  end
   if name == 'skip' then
     return 'skip', ''
   end
@@ -175,7 +181,9 @@ local function collect_scope_tokens(bufnr, lang, query, scope_node, key, max_lin
   end
 
   -- First pass over ONLY `scope_node` (not root!): collect nested @scope.<key>, @skip, and candidates.
+  ---@type table<string, boolean?>
   local scope_ids = { [sid] = true }
+  ---@type table<string, boolean?>
   local skip_ids = {}
   local cands = {}
 
@@ -258,7 +266,7 @@ end
 
 --- Find the tightest enclosing @scope.<key> for `node` from the single-row scope map.
 ---@param node TSNode
----@param scopes_by_key table<string, table<string, TSNode>>
+---@param scopes_by_key table<string, table<string, TSNode?>>
 ---@param key string
 ---@return TSNode?
 local function find_enclosing_scope_node(node, scopes_by_key, key)
@@ -266,6 +274,7 @@ local function find_enclosing_scope_node(node, scopes_by_key, key)
   if not by_id then
     return nil
   end
+  ---@type TSNode?
   local cur = node
   while cur do
     local snode = by_id[cur:id()]
@@ -279,7 +288,7 @@ end
 
 --- Parse `'matchpairs'` into open->close and close->open maps (single-byte ASCII pairs).
 ---@param bufnr integer
----@return table<string, string>, table<string, string>
+---@return table<string, string?>, table<string, string?>
 local function get_bracket_pairs(bufnr)
   local mp = vim.bo[bufnr].matchpairs or '(:),{:},[:]'
   local open_to_close = {}
@@ -304,21 +313,29 @@ local function match_bracket_at(bufnr, row, col, max_lines)
   end
   local ch = line:sub(col + 1, col + 1)
   local open_to_close, close_to_open = get_bracket_pairs(bufnr)
-  local is_open = open_to_close[ch] ~= nil
-  local is_close = close_to_open[ch] ~= nil
-  if not is_open and not is_close then
+  local want = open_to_close[ch]
+  local is_open = want ~= nil
+  if not is_open then
+    want = close_to_open[ch]
+  end
+  if not want then
     return nil
   end
-  local want = is_open and open_to_close[ch] or close_to_open[ch]
 
   -- Fast path 1: Treesitter sibling lookup (O(children) ~ 5us, 100% syntax-aware!).
-  local ok_node, node = pcall(ts.get_node, { bufnr = bufnr, pos = { row, col }, ignore_injections = false })
-  if ok_node and node and not node:named() then
+  local ok_node, node = pcall(ts.get_node, {
+    bufnr = bufnr,
+    pos = { row, col },
+    ignore_injections = false,
+    include_anonymous = true,
+  })
+  if ok_node and node and not node:named() and node:type() == ch then
     local nsr, nsc, ner, nec = node:range()
     if nsr == row and nsc == col and ner == row and nec == col + 1 then
       local parent = node:parent()
       if parent then
         local siblings = {}
+        ---@type integer?
         local my_i = nil
         for child in parent:iter_children() do
           siblings[#siblings + 1] = child
@@ -340,7 +357,9 @@ local function match_bracket_at(bufnr, row, col, max_lines)
                 depth = depth - 1
                 if depth == 0 then
                   local msr, msc, mer, mec = s:range()
+                  ---@type matchup.Token
                   local t1 = { kind = is_open and 'open' or 'close', sr = row, sc = col, er = row, ec = col + 1, node = node }
+                  ---@type matchup.Token
                   local t2 = { kind = is_open and 'close' or 'open', sr = msr, sc = msc, er = mer, ec = mec, node = s }
                   local open_t = is_open and t1 or t2
                   local close_t = is_open and t2 or t1
@@ -462,9 +481,10 @@ function M.find_at(bufnr, row, col, opts)
   -- 1. Try Treesitter matchup.scm on ONLY the single cursor row [row, row + 1).
   local nested, query, lang = get_ts_query(bufnr, row, col)
   if nested and query and lang then
-    local trees = nested:trees()
-    local root = trees and trees[1] and trees[1]:root()
+    local tree = nested:tree_for_range({ row, col, row, col })
+    local root = tree and tree:root()
     if root then
+      ---@type table<string, table<string, TSNode?>>
       local scopes_by_key = {}
       local skip_ids = {}
       local on_cursor = {}
@@ -588,6 +608,7 @@ function M.find_at(bufnr, row, col, opts)
       if opts.scan_line then
         local line = api.nvim_buf_get_lines(bufnr, row, row + 1, false)[1] or ''
         local open_to_close, close_to_open = get_bracket_pairs(bufnr)
+        ---@type integer?
         local best_bracket_col = nil
         for ci = col + 2, #line do
           local ch = line:sub(ci, ci)
@@ -666,8 +687,8 @@ function M.find_enclosing(bufnr, row, col, count, opts)
 
   local nested, query, lang = get_ts_query(bufnr, row, col)
   if nested and query and lang then
-    local trees = nested:trees()
-    local root = trees and trees[1] and trees[1]:root()
+    local tree = nested:tree_for_range({ row, col, row, col })
+    local root = tree and tree:root()
     if root then
       local candidates = {}
       local seen_sid = {}

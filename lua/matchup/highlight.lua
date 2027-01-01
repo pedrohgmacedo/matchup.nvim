@@ -11,6 +11,14 @@ local active_buf = nil ---@type integer?
 local has_hl = false
 local enabled = true
 
+---@class matchup.HighlightOpts
+---@field enabled? boolean Enable MatchParen highlighting (default true)
+---@field delay? integer Debounce delay in ms (default 50)
+---@field hl_group? string Highlight group (default 'MatchParen')
+---@field priority? integer Extmark priority (default 110)
+---@field max_lines? integer Max scope span to highlight (default 500)
+---@field quotes? boolean Highlight quotes (default false)
+
 ---@class matchup.HighlightConfig
 ---@field delay integer Debounce delay in ms (default 50)
 ---@field hl_group string Highlight group (default 'MatchParen')
@@ -129,7 +137,7 @@ function M.stop()
   M.clear()
 end
 
----@param opts? Partial<matchup.HighlightConfig>
+---@param opts? matchup.HighlightOpts
 function M.setup(opts)
   if opts then
     cfg = vim.tbl_extend('force', cfg, opts)

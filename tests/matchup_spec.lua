@@ -148,6 +148,53 @@ test('C #ifdef/#elif/#else/#endif and bracket fallback (array [] and parens)', f
   assert_eq(cursor(), { 2, 22 }, '( -> )')
 end)
 
+test('TS sibling bracket fast path skips brackets inside string literals', function()
+  local bufnr = set_buf('c', {
+    'int x = arr[sizeof("]")];',
+  })
+  local res = assert(engine.find_at(bufnr, 0, 11, { scan_line = false, max_lines = 500 }), 'finds bracket match on `[`')
+  assert_eq(res.key, 'bracket', 'finds bracket match on `[`')
+  local open_t = assert(res.tokens[1])
+  local close_t = assert(res.tokens[2])
+  assert_eq(close_t.sc, 23, 'matches real closing `]` instead of `]` inside string')
+  assert_ok(open_t.node ~= nil, 'used Treesitter sibling fast path')
+end)
+
+test('Query #offset! directive applies range adjustment via ts.get_range', function()
+  local bufnr = set_buf('lua', {
+    'if a then',
+    '  x()',
+    'end',
+  })
+  local custom_q = vim.treesitter.query.parse('lua', [[
+    (if_statement
+      "if" @open.if
+      "end" @close.if
+      (#offset! @close.if 0 1 0 0)) @scope.if
+  ]])
+  local orig_get = vim.treesitter.query.get
+  vim.treesitter.query.get = function(lang, name)
+    if lang == 'lua' and name == 'matchup' then
+      return custom_q
+    end
+    return orig_get(lang, name)
+  end
+
+  local ok_run, err_run = pcall(function()
+    local res = assert(engine.find_at(bufnr, 0, 0, { scan_line = false, max_lines = 500 }), 'resolves scope with #offset! directive')
+    assert_eq(#res.tokens, 2, 'resolves 2 tokens')
+    local close_t = assert(res.tokens[2])
+    assert_eq(close_t.sr, 2, 'close token row')
+    assert_eq(close_t.sc, 1, 'close token start col shifted by #offset! (0 + 1)')
+    assert_eq(close_t.ec, 3, 'close token end col')
+  end)
+
+  vim.treesitter.query.get = orig_get
+  if not ok_run then
+    error(err_run, 0)
+  end
+end)
+
 test('Plain text (no TS parser) bracket matching + escaped bracket handling', function()
   set_buf('', {
     'hello (a + [b + \\(c\\)] + d) world',
@@ -241,7 +288,9 @@ test('Debounced extmark MatchParen highlighting', function()
   highlight._refresh_now()
   local marks = api.nvim_buf_get_extmarks(bufnr, highlight._ns, 0, -1, { details = true })
   assert_eq(#marks, 3, 'highlights if, else, and end with 3 extmarks')
-  assert_eq(marks[1][4].hl_group, 'MatchParen', 'uses MatchParen hl_group')
+  local mark1 = assert(marks[1])
+  local details = assert(mark1[4])
+  assert_eq(details.hl_group, 'MatchParen', 'uses MatchParen hl_group')
 
   -- Moving to non-delimiter clears extmarks.
   api.nvim_win_set_cursor(0, { 2, 2 })
@@ -281,9 +330,10 @@ test('Broken matchup.scm query falls back cleanly to bracket matching without cr
   end
 
   local ok_run, err_run = pcall(function()
-    local res1 = engine.find_at(bufnr, 0, 10, { scan_line = false, max_lines = 500 })
-    assert_ok(res1 ~= nil and res1.key == 'bracket', 'falls back to bracket matching on broken query')
-    assert_eq(res1.tokens[2].sc, 16, 'matches closing paren')
+    local res1 = assert(engine.find_at(bufnr, 0, 10, { scan_line = false, max_lines = 500 }), 'falls back to bracket matching on broken query')
+    assert_eq(res1.key, 'bracket', 'falls back to bracket matching on broken query')
+    local close_t = assert(res1.tokens[2])
+    assert_eq(close_t.sc, 16, 'matches closing paren')
 
     -- Second lookup must hit negative cache and not re-invoke query.get.
     local res2 = engine.find_at(bufnr, 0, 10, { scan_line = false, max_lines = 500 })

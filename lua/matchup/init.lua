@@ -9,7 +9,7 @@ local augroup = nil ---@type integer?
 local initialized = false
 
 ---@class matchup.Config
----@field highlight? boolean|matchup.HighlightConfig
+---@field highlight? boolean|matchup.HighlightOpts
 ---@field keymaps? boolean
 ---@field quotes? boolean
 ---@field max_lines? integer
@@ -85,7 +85,7 @@ function M.setup(opts)
   -- Disable Neovim's built-in matchparen (which runs synchronously on CursorMoved).
   vim.g.loaded_matchparen = 1
   if vim.fn.exists('#matchparen') == 1 then
-    pcall(vim.cmd, 'NoMatchParen')
+    pcall(vim.cmd.NoMatchParen)
   end
 
   motion.setup({

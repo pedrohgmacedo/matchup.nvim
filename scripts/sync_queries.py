@@ -5,8 +5,6 @@
 # ///
 """Sync queries/*/matchup.scm from upstream vim-matchup and reapply local perf fixes."""
 
-from __future__ import annotations
-
 import subprocess
 import sys
 import tempfile
