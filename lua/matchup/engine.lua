@@ -333,7 +333,12 @@ local function match_bracket_at(bufnr, row, col, max_lines)
     local nsr, nsc, ner, nec = node:range()
     if nsr == row and nsc == col and ner == row and nec == col + 1 then
       local depth = 1
-      local s = is_open and node:next_sibling() or node:prev_sibling()
+      local s ---@type TSNode?
+      if is_open then
+        s = node:next_sibling()
+      else
+        s = node:prev_sibling()
+      end
       while s do
         if not s:named() then
           local st = s:type()
@@ -361,7 +366,11 @@ local function match_bracket_at(bufnr, row, col, max_lines)
             end
           end
         end
-        s = is_open and s:next_sibling() or s:prev_sibling()
+        if is_open then
+          s = s:next_sibling()
+        else
+          s = s:prev_sibling()
+        end
       end
     end
   end

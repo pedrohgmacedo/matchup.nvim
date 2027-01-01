@@ -160,6 +160,30 @@ test('TS sibling bracket fast path skips brackets inside string literals', funct
   assert_ok(open_t.node ~= nil, 'used Treesitter sibling fast path')
 end)
 
+test('Unmatched opening and closing brackets in TS buffers terminate without looping', function()
+  local bufnr = set_buf('lua', {
+    'local a = (foo + bar',
+  })
+  assert_eq(engine.find_at(bufnr, 0, 10, { scan_line = false, max_lines = 500 }), nil, 'unmatched `(` with siblings')
+
+  bufnr = set_buf('lua', {
+    'local b = (',
+  })
+  assert_eq(engine.find_at(bufnr, 0, 10, { scan_line = false, max_lines = 500 }), nil, 'unmatched `(` at end of siblings')
+
+  bufnr = set_buf('lua', {
+    'local c = foo + bar)',
+  })
+  assert_eq(engine.find_at(bufnr, 0, 19, { scan_line = false, max_lines = 500 }), nil, 'unmatched `)`')
+
+  bufnr = set_buf('c', {
+    'int f() {',
+    '  foo((bar + baz;',
+    '}',
+  })
+  assert_eq(engine.find_at(bufnr, 1, 6, { scan_line = false, max_lines = 500 }), nil, 'unmatched `(` in C ERROR node')
+end)
+
 test('Query #offset! directive applies range adjustment via ts.get_range', function()
   local bufnr = set_buf('lua', {
     'if a then',
