@@ -322,7 +322,7 @@ local function match_bracket_at(bufnr, row, col, max_lines)
     return nil
   end
 
-  -- Fast path 1: Treesitter sibling lookup (O(children) ~ 5us, 100% syntax-aware!).
+  -- Fast path 1: Treesitter sibling lookup (O(siblings), zero table alloc, 100% syntax-aware!).
   local ok_node, node = pcall(ts.get_node, {
     bufnr = bufnr,
     pos = { row, col },
@@ -332,52 +332,36 @@ local function match_bracket_at(bufnr, row, col, max_lines)
   if ok_node and node and not node:named() and node:type() == ch then
     local nsr, nsc, ner, nec = node:range()
     if nsr == row and nsc == col and ner == row and nec == col + 1 then
-      local parent = node:parent()
-      if parent then
-        local siblings = {}
-        ---@type integer?
-        local my_i = nil
-        for child in parent:iter_children() do
-          siblings[#siblings + 1] = child
-          if child:id() == node:id() then
-            my_i = #siblings
-          end
-        end
-        if my_i then
-          local step = is_open and 1 or -1
-          local depth = 1
-          local i = my_i + step
-          while i >= 1 and i <= #siblings do
-            local s = siblings[i]
-            if not s:named() then
-              local st = s:type()
-              if st == ch then
-                depth = depth + 1
-              elseif st == want then
-                depth = depth - 1
-                if depth == 0 then
-                  local msr, msc, mer, mec = s:range()
-                  ---@type matchup.Token
-                  local t1 = { kind = is_open and 'open' or 'close', sr = row, sc = col, er = row, ec = col + 1, node = node }
-                  ---@type matchup.Token
-                  local t2 = { kind = is_open and 'close' or 'open', sr = msr, sc = msc, er = mer, ec = mec, node = s }
-                  local open_t = is_open and t1 or t2
-                  local close_t = is_open and t2 or t1
-                  return {
-                    key = 'bracket',
-                    tokens = { open_t, close_t },
-                    idx = is_open and 1 or 2,
-                    sr = open_t.sr,
-                    sc = open_t.sc,
-                    er = close_t.er,
-                    ec = close_t.ec,
-                  }
-                end
-              end
+      local depth = 1
+      local s = is_open and node:next_sibling() or node:prev_sibling()
+      while s do
+        if not s:named() then
+          local st = s:type()
+          if st == ch then
+            depth = depth + 1
+          elseif st == want then
+            depth = depth - 1
+            if depth == 0 then
+              local msr, msc, mer, mec = s:range()
+              ---@type matchup.Token
+              local t1 = { kind = is_open and 'open' or 'close', sr = row, sc = col, er = row, ec = col + 1, node = node }
+              ---@type matchup.Token
+              local t2 = { kind = is_open and 'close' or 'open', sr = msr, sc = msc, er = mer, ec = mec, node = s }
+              local open_t = is_open and t1 or t2
+              local close_t = is_open and t2 or t1
+              return {
+                key = 'bracket',
+                tokens = { open_t, close_t },
+                idx = is_open and 1 or 2,
+                sr = open_t.sr,
+                sc = open_t.sc,
+                er = close_t.er,
+                ec = close_t.ec,
+              }
             end
-            i = i + step
           end
         end
+        s = is_open and s:next_sibling() or s:prev_sibling()
       end
     end
   end
